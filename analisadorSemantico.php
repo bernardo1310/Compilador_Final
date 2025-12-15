@@ -1,15 +1,12 @@
 <?php
 /**
- * ============================================================================
- * CLASSE: Semantico - VERSÃO CORRIGIDA
- * ----------------------------------------------------------------------------
+ * CLASSE: Semantico
  * Realiza análise semântica com gerenciamento simplificado
  * 
  * RESPONSABILIDADES:
  * - Gerenciar tabela de símbolos (variáveis)
  * - Verificar declaração antes do uso
  * - Evitar redeclarações
- * ============================================================================
  */
 class Semantico {
 

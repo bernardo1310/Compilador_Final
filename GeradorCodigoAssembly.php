@@ -1,61 +1,58 @@
 <?php
 /**
- * ============================================================================
- * GeradorCodigoAssembly (MIPS / MARS)
- * ----------------------------------------------------------------------------
- * Objetivo:
- *  - Gerar Assembly MIPS no estilo "esperado" por você:
- *      * addiu / addu / subu
- *      * mult + mflo (ao invés de mul)
- *      * acesso a variáveis via:
- *          lui $tX, %hi(label)
- *          ori $tX, $tX, %lo(label)
- *          lw/sw 0($tX)
- *      * IF usando slt + beq/bne + nop (delay slot)
+ * GeradorCodigoAssembly (MIPS / MARS 4.5)
  *
- * Suporta:
+ * Padrões adotados:
+ *  - Inteiros imediatos: addiu $reg, $zero, imm   (quando cabe em 16 bits)
+ *    Se não couber: lui/ori numérico (aqui implementado)
+ *  - Soma/sub: addu / subu
+ *  - Mult: mult + mflo (ao invés de mul)
+ *  - Div: div + mflo
+ *  - Variáveis: la $addr, label ; lw/sw 0($addr)
+ *  - IF: slt + beq/bne + nop (delay slot)
+ *
+ * Suporta (nível didático):
  *  - DECL:  int x; | char c; | bool b;
  *  - ATRIB: x = EXPR;
  *  - EXPR: id | const | EXPR + EXPR | EXPR * EXPR | EXPR - EXPR | EXPR / EXPR | ( EXPR )
  *  - IF: if ( EXPR <,>,<=,>=,==,!= EXPR ) { CMDS }
- * ============================================================================
  */
 
 class GeradorCodigoAssembly {
 
-    // -----------------------------
+   
     // Buffers de saída
-    // -----------------------------
+   
     private array $data = [];
     private array $text = [];
 
-    // -----------------------------
+   
     // Tabela de variáveis
     // name => ['label'=>..., 'type'=>...]
-    // -----------------------------
+   
     private array $vars = [];
 
-    // -----------------------------
+   
     // Labels
-    // -----------------------------
+   
     private int $labelCount = 0;
 
-    // -----------------------------
+   
     // Temporários ($t0-$t9)
-    // -----------------------------
+   
     private array $freeTemps = [];
     private array $usedTemps = [];
 
-    // -----------------------------
+   
     // Pilha de expressões:
     // itens: ['reg'=>..., 'type'=>...]
-    // -----------------------------
+   
     private array $exprStack = [];
 
-    // -----------------------------
+   
     // Controle (IF):
     // itens: ['kind'=>'IF', 'end'=>label]
-    // -----------------------------
+   
     private array $ctrlStack = [];
 
     private bool $started = false;
@@ -80,9 +77,9 @@ class GeradorCodigoAssembly {
         $this->started = false;
     }
 
-    // =========================================================================
+ 
     // Programa
-    // =========================================================================
+ 
 
     public function beginProgram(): void {
         if ($this->started) return;
@@ -112,6 +109,7 @@ class GeradorCodigoAssembly {
     public function build(): string {
         $out = [];
 
+        // Emite .data apenas se houver variáveis
         if (!empty($this->data)) {
             $out[] = ".data";
             foreach ($this->data as $line) $out[] = $line;
@@ -128,15 +126,16 @@ class GeradorCodigoAssembly {
     }
 
     private function emitText(string $line): void {
+        // Garante que main existe antes de emitir instrução
         if (!$this->started && $line !== ".text") {
             $this->beginProgram();
         }
         $this->text[] = $line;
     }
 
-    // =========================================================================
+ 
     // Variáveis
-    // =========================================================================
+ 
 
     public function declareVar(string $name, string $type): void {
         $type = strtoupper($type);
@@ -166,9 +165,9 @@ class GeradorCodigoAssembly {
         return $this->vars[$name];
     }
 
-    // =========================================================================
+ 
     // Temporários
-    // =========================================================================
+ 
 
     private function allocTemp(): string {
         if (empty($this->freeTemps)) {
@@ -186,9 +185,9 @@ class GeradorCodigoAssembly {
         }
     }
 
-    // =========================================================================
-    // Helpers (formato "esperado")
-    // =========================================================================
+ 
+    // Helpers (MARS compatível)
+ 
 
     /**
      * Carrega imediato no padrão:
@@ -201,6 +200,7 @@ class GeradorCodigoAssembly {
             return;
         }
 
+        // Monta 32 bits com lui/ori numéricos (MARS aceita)
         $hi = ($imm >> 16) & 0xFFFF;
         $lo = $imm & 0xFFFF;
 
@@ -209,18 +209,19 @@ class GeradorCodigoAssembly {
     }
 
     /**
-     * Emite endereço de label no padrão:
-     *   lui $reg, %hi(label)
-     *   ori $reg, $reg, %lo(label)
+     * >>> MARS <<<
+     * Endereço de label via pseudo-instrução:
+     *   la $reg, label
+     *
+     * (O MARS expande internamente para lui/ori com upper/lower do endereço)
      */
     private function emitAddrLabel(string $reg, string $label): void {
-        $this->emitText("lui {$reg}, %hi({$label})");
-        $this->emitText("ori {$reg}, {$reg}, %lo({$label})");
+        $this->emitText("la {$reg}, {$label}");
     }
 
-    // =========================================================================
+ 
     // Expressões
-    // =========================================================================
+ 
 
     public function pushConstFromLexeme(string $lex): void {
         $lex = trim($lex);
@@ -298,7 +299,6 @@ class GeradorCodigoAssembly {
         [$lhs, $rhs] = $this->pop2("MUL");
 
         $rd = $this->allocTemp();
-
         $this->emitText("mult {$lhs['reg']}, {$rhs['reg']}");
         $this->emitText("mflo {$rd}");
 
@@ -312,7 +312,6 @@ class GeradorCodigoAssembly {
         [$lhs, $rhs] = $this->pop2("DIV");
 
         $rd = $this->allocTemp();
-
         $this->emitText("div {$lhs['reg']}, {$rhs['reg']}");
         $this->emitText("mflo {$rd}");
 
@@ -322,9 +321,9 @@ class GeradorCodigoAssembly {
         $this->exprStack[] = ['reg' => $rd, 'type' => 'INT'];
     }
 
-    // =========================================================================
+ 
     // Atribuição
-    // =========================================================================
+ 
 
     public function assignFromTopExpr(string $name): void {
         if (empty($this->exprStack)) {
@@ -350,61 +349,69 @@ class GeradorCodigoAssembly {
         $this->freeTemp($v['reg']);
     }
 
-    // =========================================================================
-    // IF / COND
-    // =========================================================================
+ 
+    // IF / COND (slt + beq/bne + nop)
+ 
 
     /**
-     * Gera desvio quando condição for FALSA.
-     * Usa slt + beq/bne (bem padrão e fica igual ao seu esperado).
+     * Gera desvio quando a condição for FALSA.
+     * O padrão aqui fica bem próximo do “assembly esperado” didático.
      */
     public function beginIf(string $op): void {
         [$lhs, $rhs] = $this->pop2("COND/IF");
         $end = $this->newLabel("L_if_end");
 
-        $t = $this->allocTemp(); // temp para slt quando necessário
+        // Só aloca temp quando precisa de slt
+        $t = null;
 
         switch ($op) {
             case '>':
                 // true se rhs < lhs
+                $t = $this->allocTemp();
                 $this->emitText("slt {$t}, {$rhs['reg']}, {$lhs['reg']}");
                 $this->emitText("beq {$t}, \$zero, {$end}");
                 break;
 
             case '<':
                 // true se lhs < rhs
+                $t = $this->allocTemp();
                 $this->emitText("slt {$t}, {$lhs['reg']}, {$rhs['reg']}");
                 $this->emitText("beq {$t}, \$zero, {$end}");
                 break;
 
             case '>=':
                 // false se lhs < rhs
+                $t = $this->allocTemp();
                 $this->emitText("slt {$t}, {$lhs['reg']}, {$rhs['reg']}");
                 $this->emitText("bne {$t}, \$zero, {$end}");
                 break;
 
             case '<=':
                 // false se rhs < lhs
+                $t = $this->allocTemp();
                 $this->emitText("slt {$t}, {$rhs['reg']}, {$lhs['reg']}");
                 $this->emitText("bne {$t}, \$zero, {$end}");
                 break;
 
             case '==':
+                // false se !=
                 $this->emitText("bne {$lhs['reg']}, {$rhs['reg']}, {$end}");
                 break;
 
             case '!=':
+                // false se ==
                 $this->emitText("beq {$lhs['reg']}, {$rhs['reg']}, {$end}");
                 break;
 
             default:
-                $this->freeTemp($t);
+                if ($t) $this->freeTemp($t);
                 throw new Exception("Operador de condição não suportado: {$op}");
         }
 
+        // delay slot (MARS aceita, não é obrigatório em todos modos, mas é didático)
         $this->emitText("nop");
 
-        $this->freeTemp($t);
+        if ($t) $this->freeTemp($t);
         $this->freeTemp($lhs['reg']);
         $this->freeTemp($rhs['reg']);
 
@@ -422,9 +429,9 @@ class GeradorCodigoAssembly {
         $this->emitText(($ctx['end'] ?? 'L_if_end_missing') . ":");
     }
 
-    // =========================================================================
+ 
     // Utilidades
-    // =========================================================================
+ 
 
     private function newLabel(string $prefix): string {
         $this->labelCount++;

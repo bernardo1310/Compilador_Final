@@ -17,8 +17,6 @@ class Token {
     public function getTipo()   { return $this->tipo; }
     public function getLexema() { return $this->lexema; }
     public function getPos()    { return $this->pos; }
-
-    // NOVO
     public function getLinha()  { return $this->linha; }
     public function getCol()    { return $this->col; }
 

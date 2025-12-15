@@ -1,13 +1,10 @@
 <?php
 /**
- * ============================================================================
  * INTERFACE WEB DO COMPILADOR
- * ----------------------------------------------------------------------------
  * Responsabilidades:
  * - Receber entrada do usuário
  * - Chamar léxico e sintático/semântico
  * - Exibir resultados sem warnings/notices
- * ============================================================================
  */
 
 require_once __DIR__ . "/analisadorLexico.php";
@@ -90,15 +87,8 @@ tr:nth-child(even){ background:#f9f9f9; }
         <div class="form-group">
             <label for="codigo"><strong>Digite seu código:</strong></label>
             <textarea name="codigo" id="codigo" placeholder="Ex: int x; x = 10 + 5;"><?php echo h($codigoFonte); ?></textarea>
-            <div class="exemplo">
-                <strong>Exemplos:</strong><br>
-                • <code>int idade;</code><br>
-                • <code>int idade; idade = 25;</code><br>
-                • <code>int x; x = (10 + 2) * 3;</code><br>
-                • <code>int x; if (x &gt; 0) { x = 1; }</code>
-            </div>
         </div>
-        <button type="submit">▶ Analisar</button>
+        <button type="submit">Analisar</button>
     </form>
 
     <?php if ($mensagem): ?>
